@@ -135,10 +135,16 @@ spec:
                   fieldPath: metadata.namespace
           resources:
             requests:
-              memory: "256Mi"
+              # Causa temporary mitigation (diag_WWLmOn66LLKEYdGQ): increased from 256Mi to
+              # 512Mi to provide headroom while JDBC leak fix is deployed and verified;
+              # revert once the permanent fix is verified.
+              memory: "512Mi"
               cpu: "250m"
             limits:
-              memory: "512Mi"
+              # Causa temporary mitigation (diag_WWLmOn66LLKEYdGQ): increased from 512Mi to
+              # 1Gi to reduce OOM restart frequency caused by leaked JDBC ResultSet/Statement
+              # objects accumulating heap; revert once the permanent fix is verified.
+              memory: "1Gi"
               cpu: "1000m"
           # Startup probe — give Quarkus up to 60s to start
           startupProbe:
