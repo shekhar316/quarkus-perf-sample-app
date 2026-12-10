@@ -132,9 +132,12 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa temporary mitigation (diag_WWLmOn66LLKEYdGQ): reduced MaxRAMPercentage
+              # from 90.0 to 75.0 to leave ~128MB for non-heap memory (was ~52MB);
+              # revert once the permanent fix is verified.
               value: >-
                 -XX:+UseContainerSupport
-                -XX:MaxRAMPercentage=90.0
+                -XX:MaxRAMPercentage=75.0
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m
