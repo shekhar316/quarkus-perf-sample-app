@@ -70,9 +70,12 @@ data:
   CHAOS_DB_SLOW_QUERY_MS: "0"
 
   # Tertiary: background heap leak
-  CHAOS_MEMORY_CACHE_ENABLED: "true"
-  # Objects (64KB each) cached per transaction when cache is on
-  CHAOS_MEMORY_OBJECTS_PER_TX: "2"
+  # Causa fix (diag_WWLmOn66LLKEYdGQ): was "true", causing an unbounded static
+  # ConcurrentHashMap in TransactionService to grow by 128KB per transaction
+  # until OOM. Disabled to stop the intentional memory leak.
+  CHAOS_MEMORY_CACHE_ENABLED: "false"
+  # Causa fix (diag_WWLmOn66LLKEYdGQ): reset from "2" to "1" (baseline default).
+  CHAOS_MEMORY_OBJECTS_PER_TX: "1"
 
   # ── OTEL collector endpoint ──────────────────────────────────────────────
   # Point to your OTEL collector (e.g. opentelemetry-collector.observability:4317)
