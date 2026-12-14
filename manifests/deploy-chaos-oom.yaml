@@ -70,9 +70,11 @@ data:
   CHAOS_DB_SLOW_QUERY_MS: "0"
 
   # Tertiary: background heap leak
-  CHAOS_MEMORY_CACHE_ENABLED: "true"
-  # Objects (64KB each) cached per transaction when cache is on
-  CHAOS_MEMORY_OBJECTS_PER_TX: "2"
+  # Causa fix (issue-18): disabled unbounded memory cache that caused OOMKilled 4x;
+  # cache grew to 2294 entries (~143 MB) with no eviction, exhausting 512 MiB limit.
+  CHAOS_MEMORY_CACHE_ENABLED: "false"
+  # Causa fix (issue-18): reset to default; was "2" which doubled the leak rate.
+  CHAOS_MEMORY_OBJECTS_PER_TX: "1"
 
   # ── OTEL collector endpoint ──────────────────────────────────────────────
   # Point to your OTEL collector (e.g. opentelemetry-collector.observability:4317)
@@ -129,9 +131,12 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa temporary mitigation (issue-18): reduced MaxRAMPercentage from 90.0 to 75.0;
+              # 90.0 left only ~50 MiB for non-heap, making OOM kills near-certain.
+              # Revert once the permanent fix is verified.
               value: >-
                 -XX:+UseContainerSupport
-                -XX:MaxRAMPercentage=90.0
+                -XX:MaxRAMPercentage=75.0
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m
@@ -167,7 +172,10 @@ spec:
             initialDelaySeconds: 20
             periodSeconds: 15
             timeoutSeconds: 5
-            failureThreshold: 10
+            # Causa temporary mitigation (issue-18): reduced from 10 to 3 to match
+            # deploy.yaml baseline; high threshold delayed restarts of unhealthy pods.
+            # Revert once the permanent fix is verified.
+            failureThreshold: 3
           # Readiness probe — stop traffic if DB is unreachable
           readinessProbe:
             httpGet:
