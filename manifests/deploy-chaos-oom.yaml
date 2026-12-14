@@ -61,6 +61,8 @@ data:
   # Each response padded with CHAOS_HTTP_LARGE_RESPONSE_KB KB of Base64 data.
   # Combined with CHAOS_HTTP_IDLE_TIMEOUT_ENABLED=true:
   #   live_heap ≈ CONCURRENT_USERS × CHAOS_HTTP_LARGE_RESPONSE_KB KB × 2.33
+  # Causa fix (issue-13): keep disabled to prevent 256 KB per-response heap pressure
+  # that contributed to OOMKilled (1,050 MB total padding observed in the incident).
   CHAOS_HTTP_LARGE_RESPONSE_ENABLED: "false"
   CHAOS_HTTP_LARGE_RESPONSE_KB: "256"
 
@@ -69,8 +71,10 @@ data:
   # Slow query simulation (ms, 0=disabled)
   CHAOS_DB_SLOW_QUERY_MS: "0"
 
-  # Tertiary: background heap leak
-  CHAOS_MEMORY_CACHE_ENABLED: "true"
+  # Causa fix (issue-13): disabled — was "true", causing unbounded static cache
+  # growth (~130 MB at 2,076 entries) that drove the container past its 512Mi
+  # memory limit and triggered OOMKilled (exit code 137).
+  CHAOS_MEMORY_CACHE_ENABLED: "false"
   # Objects (64KB each) cached per transaction when cache is on
   CHAOS_MEMORY_OBJECTS_PER_TX: "2"
 
@@ -129,9 +133,14 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa fix (issue-13): replaced -XX:MaxRAMPercentage=90.0 with
+              # explicit -Xmx384m (75% of 512Mi container limit). The percentage-
+              # based setting resolved against node RAM (3.39 GB heap max observed)
+              # instead of the 512Mi cgroup limit, so the JVM never self-limited
+              # and the kernel OOM-killed the container at ~460 MB RSS.
               value: >-
                 -XX:+UseContainerSupport
-                -XX:MaxRAMPercentage=90.0
+                -Xmx384m
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m

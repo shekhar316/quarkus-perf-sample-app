@@ -68,56 +68,59 @@ public class BookingRepository {
     public Booking save(Booking booking) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement("""
+        // Causa fix (issue-13): wrap PreparedStatement in try-with-resources
+        // to prevent JDBC resource leaks that add native memory pressure.
+        try (conn) {
+            try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO bookings
                     (booking_ref, passenger_id, passenger_name, origin, destination,
                      flight_number, departure_time, arrival_time, seat_class, seat_number,
                      fare, currency, status, booked_at, correlation_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
-            ps.setString(1, booking.getBookingRef());
-            ps.setString(2, booking.getPassengerId());
-            ps.setString(3, booking.getPassengerName());
-            ps.setString(4, booking.getOrigin());
-            ps.setString(5, booking.getDestination());
-            ps.setString(6, booking.getFlightNumber());
-            ps.setTimestamp(7, Timestamp.from(booking.getDepartureTime()));
-            ps.setTimestamp(8, Timestamp.from(booking.getArrivalTime()));
-            ps.setString(9, booking.getSeatClass());
-            ps.setString(10, booking.getSeatNumber());
-            ps.setBigDecimal(11, booking.getFare());
-            ps.setString(12, booking.getCurrency());
-            ps.setString(13, booking.getStatus().name());
-            ps.setTimestamp(14, Timestamp.from(booking.getBookedAt()));
-            ps.setString(15, booking.getCorrelationId());
-            ps.executeUpdate();
-            return booking;
+                    """)) {
+                ps.setString(1, booking.getBookingRef());
+                ps.setString(2, booking.getPassengerId());
+                ps.setString(3, booking.getPassengerName());
+                ps.setString(4, booking.getOrigin());
+                ps.setString(5, booking.getDestination());
+                ps.setString(6, booking.getFlightNumber());
+                ps.setTimestamp(7, Timestamp.from(booking.getDepartureTime()));
+                ps.setTimestamp(8, Timestamp.from(booking.getArrivalTime()));
+                ps.setString(9, booking.getSeatClass());
+                ps.setString(10, booking.getSeatNumber());
+                ps.setBigDecimal(11, booking.getFare());
+                ps.setString(12, booking.getCurrency());
+                ps.setString(13, booking.getStatus().name());
+                ps.setTimestamp(14, Timestamp.from(booking.getBookedAt()));
+                ps.setString(15, booking.getCorrelationId());
+                ps.executeUpdate();
+                return booking;
+            }
         } catch (SQLException e) {
             LOG.warnf("save booking failed: %s", e.getMessage());
             throw new RuntimeException(e);
-        } finally {
-            maybeClose(conn);
         }
     }
 
     public Optional<Booking> findByRef(String bookingRef) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM bookings WHERE booking_ref = ?");
-            ps.setString(1, bookingRef);
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                return Optional.of(mapBooking(rs));
+        // Causa fix (issue-13): wrap PreparedStatement and ResultSet in try-with-resources
+        // to prevent JDBC resource leaks.
+        try (conn) {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM bookings WHERE booking_ref = ?")) {
+                ps.setString(1, bookingRef);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return Optional.of(mapBooking(rs));
+                    }
+                    return Optional.empty();
+                }
             }
-            return Optional.empty();
         } catch (SQLException e) {
             LOG.warnf("findByRef failed: %s", e.getMessage());
             return Optional.empty();
-        } finally {
-            maybeClose(conn);
         }
     }
 
@@ -125,18 +128,20 @@ public class BookingRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         List<Booking> result = new ArrayList<>();
-        try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM bookings WHERE passenger_id = ? ORDER BY booked_at DESC");
-            ps.setString(1, passengerId);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                result.add(mapBooking(rs));
+        // Causa fix (issue-13): wrap PreparedStatement and ResultSet in try-with-resources
+        // to prevent JDBC resource leaks.
+        try (conn) {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM bookings WHERE passenger_id = ? ORDER BY booked_at DESC")) {
+                ps.setString(1, passengerId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        result.add(mapBooking(rs));
+                    }
+                }
             }
         } catch (SQLException e) {
             LOG.warnf("findByPassenger failed: %s", e.getMessage());
-        } finally {
-            maybeClose(conn);
         }
         return result;
     }
@@ -156,16 +161,6 @@ public class BookingRepository {
         } catch (SQLException e) {
             LOG.errorf("[CHAOS] Failed to acquire DB connection (booking): %s", e.getMessage());
             throw new RuntimeException("Could not acquire DB connection", e);
-        }
-    }
-
-    private void maybeClose(Connection conn) {
-        if (!chaosConfig.db().leakEnabled() && conn != null) {
-            try {
-                conn.close();
-            } catch (SQLException e) {
-                LOG.warnf("Failed to close booking connection: %s", e.getMessage());
-            }
         }
     }
 
