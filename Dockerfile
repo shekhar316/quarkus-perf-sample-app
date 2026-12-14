@@ -11,7 +11,7 @@
 #   - No hardcoded secrets (all via env)
 # =============================================================================
 
-# ── Stage 1: Build ────────────────────────────────────────────────────────────
+# ── Stage 1: Build ────────────────────────────────────────────────────────────────
 FROM registry.access.redhat.com/ubi9/openjdk-21:1.21 AS builder
 
 USER root
@@ -27,16 +27,18 @@ RUN mvn -B -q -e -C -DskipTests dependency:go-offline || true
 COPY src ./src
 RUN mvn -B -q -DskipTests package
 
-# ── Stage 2: Runtime ─────────────────────────────────────────────────────────
+# ── Stage 2: Runtime ─────────────────────────────────────────────────────────────
 FROM registry.access.redhat.com/ubi9/openjdk-21-runtime:1.21
 
 # JVM tuning:
 #   - Container-aware heap sizing (MaxRAMPercentage replaces fixed -Xmx)
 #   - Heap dump on OOM for post-mortem analysis
 #   - GC logging for chaos scenario visibility
+# Causa temporary mitigation (issue-21): reduce MaxRAMPercentage from 75.0
+# to 65.0 to leave more non-heap headroom; revert once the permanent fix is verified.
 ENV JAVA_OPTS_APPEND="\
     -XX:+UseContainerSupport \
-    -XX:MaxRAMPercentage=75.0 \
+    -XX:MaxRAMPercentage=65.0 \
     -XX:+HeapDumpOnOutOfMemoryError \
     -XX:HeapDumpPath=/dumps/heapdump.hprof \
     -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m \
