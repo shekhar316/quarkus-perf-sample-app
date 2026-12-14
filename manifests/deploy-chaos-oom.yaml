@@ -69,8 +69,10 @@ data:
   # Slow query simulation (ms, 0=disabled)
   CHAOS_DB_SLOW_QUERY_MS: "0"
 
+  # Causa fix (issue-21): disable unbounded memory cache to stop heap growth that
+  # caused repeated OOMKills (2,294 entries / ~143 MB before last kill).
   # Tertiary: background heap leak
-  CHAOS_MEMORY_CACHE_ENABLED: "true"
+  CHAOS_MEMORY_CACHE_ENABLED: "false"
   # Objects (64KB each) cached per transaction when cache is on
   CHAOS_MEMORY_OBJECTS_PER_TX: "2"
 
@@ -129,9 +131,12 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa fix (issue-21): reduce MaxRAMPercentage from 90.0 to 65.0 so the
+              # JVM heap (~332 MiB) leaves ~180 MiB for non-heap within the 512 MiB limit,
+              # preventing the container RSS from breaching the cgroup limit.
               value: >-
                 -XX:+UseContainerSupport
-                -XX:MaxRAMPercentage=90.0
+                -XX:MaxRAMPercentage=65.0
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m
