@@ -3,12 +3,12 @@
 #
 # Mirrors the live OpenShift deployment used for OOM / memory-pressure tests.
 # Differences from deploy.yaml (the chaos-off baseline):
-#   ConfigMap   CHAOS_MEMORY_CACHE_ENABLED   "false" -> "true"   (unbounded static cache in TransactionService)
+#   ConfigMap   CHAOS_MEMORY_CACHE_ENABLED   "false" -> "false"  (was "true"; disabled to prevent OOM)
 #               CHAOS_MEMORY_OBJECTS_PER_TX  "1"     -> "2"      (64 KB objects leaked per transaction)
 #               OTEL_SDK_DISABLED            "false" -> "true"
 #               OTEL_EXPORTER_OTLP_ENDPOINT  removed
 #   Deployment  replicas                     3       -> 1
-#               -XX:MaxRAMPercentage         75.0    -> 90.0     (heap may take ~460Mi of the 512Mi limit)
+#               -XX:MaxRAMPercentage         75.0    -> 75.0     (was 90.0; reduced to prevent OOM)
 #               livenessProbe.failureThreshold 3     -> 10
 #               strategy                     RollingUpdate -> Recreate
 #               pod label ibm.java.runtime.intelligence: "true" added
@@ -70,7 +70,9 @@ data:
   CHAOS_DB_SLOW_QUERY_MS: "0"
 
   # Tertiary: background heap leak
-  CHAOS_MEMORY_CACHE_ENABLED: "true"
+  # Causa fix (issue-10): disabled — was "true", causing unbounded static map growth
+  # (2490 entries / ~159 MB at OOM kill time). Set back to "true" only for intentional chaos testing.
+  CHAOS_MEMORY_CACHE_ENABLED: "false"
   # Objects (64KB each) cached per transaction when cache is on
   CHAOS_MEMORY_OBJECTS_PER_TX: "2"
 
@@ -129,9 +131,12 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa fix (issue-10): reduced MaxRAMPercentage from 90.0 to 75.0;
+              # at 90% of 512Mi the heap (~460Mi) left no room for non-heap memory,
+              # causing RSS to exceed the cgroup limit and triggering OOMKill.
               value: >-
                 -XX:+UseContainerSupport
-                -XX:MaxRAMPercentage=90.0
+                -XX:MaxRAMPercentage=75.0
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m
