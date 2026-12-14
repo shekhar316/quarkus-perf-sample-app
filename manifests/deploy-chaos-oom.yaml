@@ -69,10 +69,12 @@ data:
   # Slow query simulation (ms, 0=disabled)
   CHAOS_DB_SLOW_QUERY_MS: "0"
 
-  # Tertiary: background heap leak
-  CHAOS_MEMORY_CACHE_ENABLED: "true"
+  # Causa fix (issue-9): CHAOS_MEMORY_CACHE_ENABLED was "true", causing unbounded
+  # heap growth (64KB × objectsPerTx per transaction into a never-evicted static map)
+  # that led to OOMKill at 2490 entries (~159 MB). Disabled to stop the leak.
+  CHAOS_MEMORY_CACHE_ENABLED: "false"
   # Objects (64KB each) cached per transaction when cache is on
-  CHAOS_MEMORY_OBJECTS_PER_TX: "2"
+  CHAOS_MEMORY_OBJECTS_PER_TX: "1"
 
   # ── OTEL collector endpoint ──────────────────────────────────────────────
   # Point to your OTEL collector (e.g. opentelemetry-collector.observability:4317)
@@ -129,9 +131,12 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa temporary mitigation (issue-9): MaxRAMPercentage reduced from
+              # 90.0 to 75.0 to match baseline; 90% left only ~52Mi for non-heap,
+              # contributing to OOM. Revert once the permanent fix is verified.
               value: >-
                 -XX:+UseContainerSupport
-                -XX:MaxRAMPercentage=90.0
+                -XX:MaxRAMPercentage=75.0
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m
