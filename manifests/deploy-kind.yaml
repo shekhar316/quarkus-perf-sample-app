@@ -104,11 +104,15 @@ spec:
                   fieldPath: metadata.namespace
           resources:
             requests:
-              memory: "256Mi"
-              cpu: "250m"
+              # Causa config change (perf-diag-20261216-742): 256Mi -> 894Mi, per https://github.com/shekhar316/quarkus-perf-sample-app/issues/44
+              memory: "894Mi"
+              # Causa config change (perf-diag-20261216-742): 250m -> 716m, per https://github.com/shekhar316/quarkus-perf-sample-app/issues/44
+              cpu: "716m"
             limits:
-              memory: "512Mi"
-              cpu: "1000m"
+              # Causa config change (perf-diag-20261216-742): 512Mi -> 894Mi, per https://github.com/shekhar316/quarkus-perf-sample-app/issues/44
+              memory: "894Mi"
+              # Causa config change (perf-diag-20261216-742): 1000m -> 716m, per https://github.com/shekhar316/quarkus-perf-sample-app/issues/44
+              cpu: "716m"
           startupProbe:
             httpGet:
               path: /q/health/started
