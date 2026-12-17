@@ -211,8 +211,10 @@ spec:
           httpGet: {path: /q/health/ready, port: 8080}
           periodSeconds: 2
         resources:
-          requests: {cpu: "100m", memory: 128Mi}
-          limits: {cpu: "200m", memory: 256Mi}
+          # Causa config change (perf-diag-20261217-412): cpu "100m" -> "596m", memory 128Mi -> 584Mi, per https://github.com/shekhar316/quarkus-perf-sample-app/issues/58
+          requests: {cpu: "596m", memory: 584Mi}
+          # Causa config change (perf-diag-20261217-412): cpu "200m" -> "596m", memory 256Mi -> 584Mi, per https://github.com/shekhar316/quarkus-perf-sample-app/issues/58
+          limits: {cpu: "596m", memory: 584Mi}
 
 ---
 # Step 2b - Stable DNS name "quarkus3-jvm" targeted by the load generator.
